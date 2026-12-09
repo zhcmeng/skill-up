@@ -100,6 +100,7 @@ Use this skill in any of the following situations:
   automatically editing the Skill.
 - **Improve:** follow the evaluation workflow and Step 8 within the requested
   scope. Preserve valid existing cases and assertions.
+- **Land a design:** the user has an implementation specification and wants it turned into runnable configuration; follow `references/landing.md`.
 
 ## Evaluation workflow
 
@@ -171,6 +172,8 @@ curl -fsSL https://raw.githubusercontent.com/alibaba/skill-up/main/install.sh | 
 > **Platform:** `skill-up` currently supports **macOS / Linux** only; Windows is not supported.
 
 After installing, run `skill-up --version` again. If the command is still missing, add `~/.local/bin` to `PATH`.
+
+This project requires `skill-up` 0.17.1 or later (session files are located by session id from that version).
 
 More details, including optional Codex and DSH observation host plugins:
 `references/install.md`.
@@ -291,6 +294,8 @@ For `opensandbox`, also ensure `OPENSANDBOX_API_KEY` (and related env) as needed
 
 ### Step 6: Run the evaluation
 
+This project's run discipline — three passes, one at a time, and what counts as passing — is in `references/run-discipline.md`. Read it before the first run.
+
 ```bash
 skill-up run <skill-root>/evals/eval.yaml
 ```
@@ -313,6 +318,8 @@ terminal's simple current-command summary for lines like
 `case_a: 3 trials, 2 PASS, 1 FAIL -> flaky`.
 
 ### Step 7: Interpret the report
+
+Criterion-level detail (`grading.assertion_results`) and how to tell several runs of one batch apart are in `references/run-discipline.md`.
 
 Artifacts under `<skill-root>/<skill-name>-workspace/iteration-N/`:
 
@@ -398,4 +405,7 @@ Full flags: `references/cli.md`.
 - `references/cli.md`
 - `references/migrate-anthropic.md`
 - `references/observations.md`
+- `references/runtime-behavior.md`
+- `references/landing.md`
+- `references/run-discipline.md`
 - `assets/eval.yaml.tmpl`, `assets/case.yaml.tmpl`
