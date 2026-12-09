@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Three references for running evaluations with this project's conventions:
+  `references/runtime-behavior.md` (what skill-up actually does at runtime, and
+  where the other references are out of date), `references/landing.md` (turning
+  an implementation specification into configuration), and
+  `references/run-discipline.md` (three passes, `pass_threshold: 1.0`, and how to
+  handle a failed run). `SKILL.md` points at all three.
+
 ### Fixed
 
 - Look up a Claude Code session transcript by the session id the run was
