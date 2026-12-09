@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs in the same workspace and home as the agent under test, so "newest"
   could be the other side's transcript; the judge then failed to parse its own
   result and reported `invalid JSON response`.
+- Show input and output token statistics in the HTML benchmark table, including
+  the delta when a baseline is present.
 
 ## [0.17.0] - 2026-12-08
 
@@ -190,12 +192,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   results and reports now match what Codex reports. Earlier versions
   overcounted runs with cache hits, so a stored baseline from them can hide a
   later increase in `compare`.
+- Check every requested offline report format before writing any output files.
 - Count primary cases consistently in Markdown and CLI summaries for benchmark
   runs, without counting baseline rows as extra cases or discarding their details.
 - Validate `cases.parallelism` and `cases.retry_policy.retry_on`.
   `parallelism` outside the documented range of 1 to 256 passed `validate`,
   and so did a misspelled retry reason such as `timeouts`, which never
   matched. `run --parallelism` still replaces an out-of-range file value.
+- Show the opening turn in `list-cases` for multi-turn cases and keep multiline
+  prompt previews on a single row. A simulated opening turn is labelled.
 - Reject malformed `--include-case-name` and `--exclude-case-name` glob patterns
   before loading cases, including in auto mode, instead of silently ignoring them.
 - Reject duplicate selected IDs in Anthropic `evals.json` before import writes
