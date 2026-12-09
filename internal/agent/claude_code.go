@@ -176,7 +176,7 @@ func (a *ClaudeCodeAgent) Run(ctx context.Context, rt Runtime, opts ExecOptions,
 	}
 
 	result, err := rt.Exec(ctx, cmd, opts)
-	sessionResult := a.buildSessionResult(ctx, rt, opts, instruction, start, result)
+	sessionResult := a.buildSessionResult(ctx, rt, opts, instruction, sessionID, start, result)
 	if sessionResult != nil {
 		sessionResult.recordPromptDelivery(promptDelivery)
 		sessionResult.SessionID = sessionID
@@ -482,7 +482,7 @@ func buildClaudePrintJSONSessionResult(engine string, start time.Time, result Ex
 // and parse the Claude session JSONL file (for full transcript and token
 // usage). If the session file is unavailable it falls back to plain-text
 // stdout parsing.
-func (a *ClaudeCodeAgent) buildSessionResult(ctx context.Context, rt Runtime, opts ExecOptions, instruction string, start time.Time, result ExecResult) *SessionResult {
+func (a *ClaudeCodeAgent) buildSessionResult(ctx context.Context, rt Runtime, opts ExecOptions, instruction string, sessionID string, start time.Time, result ExecResult) *SessionResult {
 	var trans transcript.Transcript
 	var finalMsg string
 	var inputTokens, outputTokens int
@@ -499,7 +499,7 @@ func (a *ClaudeCodeAgent) buildSessionResult(ctx context.Context, rt Runtime, op
 
 	var cleanupSession func()
 	generatedFiles, cleanupSession = withDownloadedSession(
-		cleanupCtx, rt, opts.ArtifactDir, findClaudeSessionFile(cleanupCtx, rt), generatedFiles,
+		cleanupCtx, rt, opts.ArtifactDir, findClaudeSessionFile(cleanupCtx, rt, sessionID), generatedFiles,
 		func(artifactPath string) {
 			t, f, inTok, outTok := parseSessionFile(artifactPath)
 			if len(t) > 0 {
@@ -586,7 +586,7 @@ func (a *ClaudeCodeAgent) RunTurn(ctx context.Context, rt Runtime, opts ExecOpti
 	}
 
 	result, err := rt.Exec(ctx, cmd, opts)
-	sessionResult := a.buildSessionResult(ctx, rt, opts, instruction, start, result)
+	sessionResult := a.buildSessionResult(ctx, rt, opts, instruction, sessionID, start, result)
 	if sessionResult != nil {
 		sessionResult.recordPromptDelivery(promptDelivery)
 		sessionResult.SessionID = sessionID
@@ -677,10 +677,11 @@ var claudeSessionLookup = agentSessionLookup{
 	sessionDepth:     1,
 }
 
-// findClaudeSessionFile resolves the newest session JSONL under the Claude
-// projects tree (~/.claude/projects/<workspace-key>/) for this workspace.
-func findClaudeSessionFile(ctx context.Context, rt Runtime) string {
-	return findAgentSessionJSONL(ctx, rt, claudeSessionLookup)
+// findClaudeSessionFile resolves this run's session JSONL under the Claude
+// projects tree (~/.claude/projects/<workspace-key>/). A non-empty sessionID
+// pins the transcript by name; an empty one keeps the workspace-newest rule.
+func findClaudeSessionFile(ctx context.Context, rt Runtime, sessionID string) string {
+	return findAgentSessionJSONLByID(ctx, rt, claudeSessionLookup, sessionID)
 }
 
 // CleanupSessionDir removes the project directory Claude Code created for this

@@ -33,6 +33,11 @@ const (
 	// envSessionCwdMarkers carries the newline-separated JSON fragments that
 	// identify a transcript as belonging to the workspace.
 	envSessionCwdMarkers = "SKILL_UP_SESSION_CWD_MARKERS"
+	// envSessionID carries the session identifier the current run was started
+	// with. When set, the lookup matches that transcript by name instead of
+	// taking the newest file in the workspace directory — a judge and the agent
+	// under test share one workspace, so "newest" can be the other one.
+	envSessionID = "SKILL_UP_SESSION_ID"
 )
 
 // sessionCleanupContext derives a context for post-run session-file
@@ -108,24 +113,35 @@ type agentSessionLookup struct {
 // The workspace directory is identified without reproducing any CLI's naming
 // rule: see buildSessionLookupScriptWithPrinter.
 func findAgentSessionJSONL(ctx context.Context, rt Runtime, lookup agentSessionLookup) string {
+	return findAgentSessionJSONLByID(ctx, rt, lookup, "")
+}
+
+// findAgentSessionJSONLByID is findAgentSessionJSONL with an optional session
+// identifier. A non-empty sessionID pins the transcript by name and returns
+// empty when no such file exists — it must not fall back to the newest file,
+// because the newest file may belong to another process sharing the workspace
+// (a judge and the agent under test share one workspace and home).
+func findAgentSessionJSONLByID(ctx context.Context, rt Runtime, lookup agentSessionLookup, sessionID string) string {
 	workspace := workspaceForRuntime(rt)
 	workspaceKey := canonicalWorkspaceKey(workspace)
 	if workspaceKey == "" {
 		return ""
 	}
-	logging.DebugContextf(ctx, "agent session lookup: workspace=%q key=%q", workspace, workspaceKey)
+	logging.DebugContextf(ctx, "agent session lookup: workspace=%q key=%q session_id=%q", workspace, workspaceKey, sessionID)
 
 	script := buildSessionLookupScript(lookup)
 	if rt.Shell().GOOS == platform.GOOSWindows {
 		script = buildWindowsSessionLookupScript(lookup)
 	}
-	result, err := rt.Exec(ctx, script, ExecOptions{
-		Env: map[string]string{
-			envSessionWorkspace:    workspace,
-			envSessionWorkspaceKey: workspaceKey,
-			envSessionCwdMarkers:   strings.Join(workspaceCwdMarkers(workspace), "\n"),
-		},
-	})
+	env := map[string]string{
+		envSessionWorkspace:    workspace,
+		envSessionWorkspaceKey: workspaceKey,
+		envSessionCwdMarkers:   strings.Join(workspaceCwdMarkers(workspace), "\n"),
+	}
+	if id := strings.TrimSpace(sessionID); id != "" {
+		env[envSessionID] = id
+	}
+	result, err := rt.Exec(ctx, script, ExecOptions{Env: env})
 	if err != nil || result.ExitCode != 0 {
 		logging.DebugContextf(ctx, "agent session lookup failed: err=%v exit_code=%d", err, result.ExitCode)
 		return ""
@@ -298,6 +314,15 @@ func buildSessionLookupScriptWithPrinter(lookup agentSessionLookup, printBest st
 	return fmt.Sprintf(`home=$(printenv HOME); [ -n "$home" ] || exit 0
 root="%s"; [ -d "$root" ] || exit 0
 ws=$(printenv %s); wskey=$(printenv %s); [ -n "$wskey" ] || exit 0
+sid=$(printenv %s 2>/dev/null || true)
+if [ -n "$sid" ]; then
+  found=$(find "$root" -maxdepth %d -type f -name "*$sid*.jsonl"%s 2>/dev/null | head -1)
+  if [ -n "$found" ]; then
+    best="$found"
+    %s
+  fi
+  exit 0
+fi
 tmp=$(mktemp) || exit 0; list=$(mktemp) || exit 0; marks=$(mktemp) || exit 0
 trap 'rm -f "$tmp" "$list" "$marks"' 0
 printenv %s >"$marks" || true
@@ -341,6 +366,9 @@ done <"$tmp"
 %s`,
 		lookup.projectsRootTmpl,
 		envSessionWorkspace, envSessionWorkspaceKey,
+		envSessionID,
+		sessionDepth+1, extra,
+		printBest,
 		envSessionCwdMarkers,
 		paths.grepFlags,
 		paths.awkNameMatch,

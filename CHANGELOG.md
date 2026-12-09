@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Look up a Claude Code session transcript by the session id the run was
+  started with, instead of the newest file in the workspace directory. A judge
+  runs in the same workspace and home as the agent under test, so "newest"
+  could be the other side's transcript; the judge then failed to parse its own
+  result and reported `invalid JSON response`.
+
 ## [0.17.0] - 2026-12-08
 
 ### Security

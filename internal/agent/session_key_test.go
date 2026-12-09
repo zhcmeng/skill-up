@@ -272,7 +272,7 @@ func TestFindClaudeSessionFileMatchesJSONEscapedWindowsCwd(t *testing.T) {
 	touch(t, other, time.Now())
 
 	rt := newShellSessionRuntime(workspace, home)
-	if got := findClaudeSessionFile(context.Background(), rt); got != session {
+	if got := findClaudeSessionFile(context.Background(), rt, ""); got != session {
 		t.Fatalf("findClaudeSessionFile() = %q, want %q", got, session)
 	}
 }
@@ -323,7 +323,7 @@ func TestFindClaudeSessionFileFoldsWindowsPathCase(t *testing.T) {
 
 	rt := newShellSessionRuntime(workspace, home)
 	rt.shell = platform.Shell{GOOS: platform.GOOSWindows, Family: platform.ShellPOSIX, BashPath: "bash"}
-	if got := findClaudeSessionFile(context.Background(), rt); got != session {
+	if got := findClaudeSessionFile(context.Background(), rt, ""); got != session {
 		t.Fatalf("findClaudeSessionFile() = %q, want %q", got, session)
 	}
 }
@@ -462,6 +462,18 @@ func skipIfNoLocalBash(t *testing.T) {
 	}
 }
 
+// skipIfNoBash is for tests whose fixtures do not depend on how the host spells
+// paths: it only requires bash on PATH. skipIfNoLocalBash compares the host's
+// filepath.Join result against the POSIX form the CLI recorded, which honestly
+// differs on Windows and is why that helper skips there; these fixtures use
+// POSIX paths throughout and run fine under Git Bash.
+func skipIfNoBash(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not found in PATH")
+	}
+}
+
 // shellSessionRuntime runs the generated lookup script through a real bash so
 // the test exercises the script itself (depth, ordering, filters) instead of a
 // canned Exec result.
@@ -547,4 +559,59 @@ func asExitError(err error, target **exec.ExitError) bool {
 		*target = exitErr
 	}
 	return ok
+}
+
+// TestFindClaudeSessionFileUsesSessionID pins "find by id, not by mtime".
+//
+// A judge and the agent under test share one workspace, so both transcripts
+// land in the same project directory. Picking by mtime can hand the judge the
+// other side's transcript, which surfaced as invalid JSON responses. Here the
+// other transcript is newer; the id-pinned lookup must still return ours.
+func TestFindClaudeSessionFileUsesSessionID(t *testing.T) {
+	skipIfNoBash(t)
+	t.Parallel()
+
+	home := t.TempDir()
+	const workspace = "/work/skill-up-1"
+	const wantID = "11111111-1111-1111-1111-111111111111"
+	root := filepath.Join(home, ".claude", "projects", canonicalWorkspaceKey(workspace))
+
+	own := filepath.Join(root, wantID+".jsonl")
+	writeSessionFixture(t, own,
+		`{"type":"user","cwd":"/work/skill-up-1","message":{"content":"agent","role":"user"}}`)
+
+	// Same workspace, newer mtime: a mtime-based lookup would pick this one.
+	other := filepath.Join(root, "22222222-2222-2222-2222-222222222222.jsonl")
+	writeSessionFixture(t, other,
+		`{"type":"user","cwd":"/work/skill-up-1","message":{"content":"judge","role":"user"}}`)
+	touch(t, own, time.Now().Add(-2*time.Minute))
+	touch(t, other, time.Now())
+
+	rt := newShellSessionRuntime(workspace, home)
+	got := findClaudeSessionFile(context.Background(), rt, wantID)
+	// Compare the base name only: under Git Bash the script returns an MSYS
+	// form (/tmp/...) that the Go process cannot open under that spelling; the
+	// id in the file name is what identifies the right transcript.
+	if filepath.Base(got) != wantID+".jsonl" {
+		t.Fatalf("findClaudeSessionFile(_, _, %q) = %q, want the transcript named %q", wantID, got, wantID+".jsonl")
+	}
+}
+
+// TestFindClaudeSessionFileMissingIDReturnsEmpty pins "a non-empty id with no
+// matching file returns empty and does not fall back to the newest file".
+// Falling back would bring the collision bug right back.
+func TestFindClaudeSessionFileMissingIDReturnsEmpty(t *testing.T) {
+	skipIfNoBash(t)
+	t.Parallel()
+
+	home := t.TempDir()
+	const workspace = "/work/skill-up-1"
+	root := filepath.Join(home, ".claude", "projects", canonicalWorkspaceKey(workspace))
+	writeSessionFixture(t, filepath.Join(root, "99999999-9999-9999-9999-999999999999.jsonl"),
+		`{"type":"user","cwd":"/work/skill-up-1","message":{"content":"x","role":"user"}}`)
+
+	rt := newShellSessionRuntime(workspace, home)
+	if got := findClaudeSessionFile(context.Background(), rt, "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"); got != "" {
+		t.Fatalf("findClaudeSessionFile(_, _, missing) = %q, want empty", got)
+	}
 }
