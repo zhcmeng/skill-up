@@ -48,10 +48,36 @@ files while running.**
   exactly what the run reads; running first means the version graded is not the
   final one, and the conclusion cannot be delivered.
 
-## Running
+## Debugging runs
+
+**While fixing a failing case or changing the skill under test, do not rerun the
+whole batch.** Run only the failed or changed cases as a debugging run:
+
+```
+skill-up run <path to eval.yaml> --include-case-name <case-id> --iteration 0 --output-dir evals/<skill>/runs/<yyyy-MM-dd-HHmm>-debug
+```
+
+- **Select cases by `id`.** A failed case's `case_id` in the latest
+  `result.json` is the case's `id` in its YAML file. `--include-case-name` takes
+  a Go `path.Match` glob and can be repeated: pass one flag per failed or changed
+  case, or a pattern that covers them. `--dry-run` lists the selected cases
+  before an agent starts.
+- **Keep debugging runs out of the acceptance batch.** Give them their own
+  `-debug` output directory. They are not part of a batch and do not count
+  toward the three passes.
+- **Run only the failed or changed cases first, whichever side changed.** This
+  holds whether the fix changes a case's criteria or configuration, or the skill
+  under test. If a change plainly affects every case, going straight to an
+  acceptance batch is allowed; the acceptance runs are what recheck the full set.
+- **Debugging runs do not pass or fail a batch.** Any `status` other than
+  `PASS` in a debugging run is not a pass; keep fixing and rerun the relevant
+  cases. `--iteration 0` appends `iteration-N/` inside the `-debug` directory as
+  usual.
+
+## Acceptance runs
 
 **One pass at a time**, each with `--iteration 0` and the same `--output-dir`
-across all passes:
+across the three passes of one batch:
 
 ```
 skill-up run <path to eval.yaml> --iteration 0 --output-dir evals/<skill>/runs/<yyyy-MM-dd-HHmm>
@@ -66,6 +92,10 @@ skill-up run <path to eval.yaml> --iteration 0 --output-dir evals/<skill>/runs/<
 - **Look at the result before starting the next pass.** Read `case_results` in
   the `iteration-N/result.json` with the highest N. Any `status` other than
   `PASS` means the batch has not passed: stop, do not run the next pass.
+- **A failed acceptance batch stays as it is.** After fixing a case, its
+  configuration, or the skill, start a new acceptance batch in a new timestamp
+  directory and run three fresh passes from the first. Do not append the rerun
+  to the failed batch directory, and do not mix debugging runs into it.
 
 ## Reading results and handling them
 
@@ -78,7 +108,8 @@ skill-up run <path to eval.yaml> --iteration 0 --output-dir evals/<skill>/runs/<
   procedure number and case number.
 - **One failed pass means the batch has not passed.** Record which case, which
   pass, which criterion. Whether to change the criterion or the skill is a
-  separate decision for the user; rerun three passes after they decide.
+  separate decision for the user; after they decide, fix and start a new
+  acceptance batch with three fresh passes.
 - **ERROR is a result, not a cause.** It means the pass produced no conclusion —
   the judge's reply did not parse, or the case hit its timeout. It is not "the
   skill under test failed", and it does not count as a pass.
