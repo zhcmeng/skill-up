@@ -14,13 +14,18 @@ The agent under test is launched per case with this command (visible in the
 session record):
 
 ```
-claude --settings '{"disableAllHooks":true}' --session-id <id> -p --permission-mode=bypassPermissions
+claude --settings '{"disableAllHooks":true}' --session-id <id> -p --permission-mode=bypassPermissions --model sonnet
 ```
 
+- **The command includes `--model sonnet` (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).** The command line recorded in this file earlier did not include it.
+- **The prompt is delivered by file, not on the command line.** skill-up writes it to `<workspace>/.skill-up/prompts/prompt.txt`; the log has a line `prompt delivery mode=file bytes=<n> threshold=0`; the first user message in the session record matches that file (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
 - **Hooks never fire.** `disableAllHooks` is set to `true`. A probe skill that
   registered a `SessionStart` hook and wrote a marker file produced nothing
   (measured 2026-11-04, skill-up v0.14.0). A skill or project that depends on a
   hook to inject anything will not behave that way under evaluation.
+  - A project `.claude/settings.json` `SessionStart` hook did not run in a skill-up session; the same workspace started directly without `--settings` ran it (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
+  - A skill frontmatter `PostToolUse` hook did not run in a skill-up session; the same workspace started directly ran it (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
+  - A skill frontmatter `SessionStart` hook did not run under either start method; a skill's hooks are registered only after the skill is invoked (official docs).
 - **Persistent context can still use a workspace-root `CLAUDE.md`.** Claude
   Code reads `CLAUDE.md` at the workspace root when the session starts; write it
   there with `environment.setup_steps` before the session opens. This is Claude
@@ -94,12 +99,32 @@ Multi-turn sessions resume with `--resume <id>`.
   errors:` plus `line N: field skills not found in type config.CaseConfig`
   (measured 2026-12-06, skill-up v0.16.0). A batch where only some cases install
   a skill has to be split into two configurations.
+- **A skill directory's `hooks/hooks.json` is the plugin layout and is not loaded for a project skill.** A skill's hooks belong in the `SKILL.md` frontmatter (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
 - **Installed is not the same as invoked.** Claude Code lists the skill by name
   and description and decides for itself whether to use it; input that shares no
   trigger wording with the description can run the whole session without
   invoking it (measured 2026-10-02, skill-up v0.12.0: an 11-turn run never
   mentioned the skill's pages). A check about the skill's own
   does-not-apply path ends up grading the agent's default behavior instead.
+
+## User invocation
+
+- **A leading `/name` in the prompt invokes the skill under `-p`.** The slash command must be at the start of the prompt; `/name` in the middle of a sentence is plain text and invokes nothing (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8). Leading whitespace still invokes when the session is started directly; skill-up strips leading whitespace before delivery, so `prompt.txt` never starts with it (d2/d3 in the 2026-12-14 probe, skill-up v0.17.0-14-gbe783e8).
+- **`disable-model-invocation: true` blocks only model-initiated invocation.** The skill does not appear in the model's skill list; a `Skill` tool call is rejected with (the probe skill's name `probe-user-only` and `/probe-user-only` are replaced by `<name>` and `/<name>`, all other wording and punctuation verbatim):
+
+  > Skill <name> cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /<name> themselves — it cannot be invoked via the Skill tool. Do not replicate this skill's workflow by other means — it is reserved for explicit user invocation.
+
+  A control skill without the flag was invoked by the model on the same trigger wording (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
+- **Arguments.** Text on the same line after the command name is the argument. Text on following lines after the command name is also the argument; the newline right after the command name is not kept. Newlines inside the argument are kept. With no argument, there is no `<command-args>` block and no `ARGUMENTS:` line (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
+- **Session record markers.** A user slash invocation appears as two consecutive `type: user` records. The first is not a meta message; its content is:
+
+  ```
+  <command-message><name></command-message>
+  <command-name>/<name></command-name>
+  <command-args>...</command-args>
+  ```
+
+  The second has `isMeta: true` and carries the skill body: it starts with `Base directory for this skill: <workspace>\.claude\skills\<name>` and ends with `ARGUMENTS: ...` (no `ARGUMENTS:` line when there is no argument). The skill body is injected as a user message. A model-initiated invocation differs: an assistant `Skill` tool call (`Skill {"args": ..., "skill": ...}`), a tool result `Launching skill: <name>`, then the same `isMeta: true` skill body record (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
 
 ## Windows
 
