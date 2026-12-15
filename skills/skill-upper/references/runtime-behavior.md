@@ -26,7 +26,8 @@ claude --settings '{"disableAllHooks":true}' --session-id <id> -p --permission-m
 - **The prompt is delivered in a file, not on the command line.** skill-up
   writes it to `<workspace>/.skill-up/prompts/prompt.txt`; the log has a line
   `prompt delivery mode=file bytes=<n> threshold=0`. The first user message in
-  the session record has the same content as the file (measured 2026-12-14).
+  the session record has the same content as the file (measured 2026-12-14,
+  skill-up v0.17.0-14-gbe783e8).
 - **Hooks never fire.** `disableAllHooks` is set to `true`. A probe skill that
   registered a `SessionStart` hook and wrote a marker file produced nothing
   (measured 2026-11-04, skill-up v0.14.0). A skill or project that depends on a
@@ -127,23 +128,26 @@ Multi-turn sessions resume with `--resume <id>`.
 
 - **A leading `/name` in the prompt invokes the skill under `-p`.** The slash
   command must be at the start of the prompt; `/name` in the middle of a
-  sentence is plain text and invokes nothing (measured 2026-12-14). Leading
-  whitespace still invokes when the session is started directly; skill-up
-  strips leading whitespace before delivery, so `prompt.txt` never starts with
-  it (2026-12-14 probe).
+  sentence is plain text and invokes nothing (measured 2026-12-14, skill-up
+  v0.17.0-14-gbe783e8). Leading whitespace still invokes when the session is
+  started directly; skill-up strips leading whitespace before delivery, so
+  `prompt.txt` never starts with it (d2/d3 in the 2026-12-14 probe, skill-up
+  v0.17.0-14-gbe783e8).
 - **`disable-model-invocation: true` blocks only model-initiated invocation.**
   The skill does not appear in the model's skill list; a `Skill` tool call is
-  rejected with:
+  rejected with (the probe skill's name `probe-user-only` and
+  `/probe-user-only` are replaced by `<name>` and `/<name>`, all other wording
+  and punctuation verbatim):
 
   > Skill <name> cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /<name> themselves — it cannot be invoked via the Skill tool. Do not replicate this skill's workflow by other means — it is reserved for explicit user invocation.
 
   A control skill without the flag was invoked by the model on the same trigger
-  wording (measured 2026-12-14).
+  wording (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
 - **Arguments.** Text on the same line after the command name is the argument.
   Text on following lines after the command name is also the argument; the
   newline right after the command name is not kept. Newlines inside the
   argument are kept. With no argument, there is no `<command-args>` block and
-  no `ARGUMENTS:` line (measured 2026-12-14).
+  no `ARGUMENTS:` line (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
 - **Session record markers.** A user slash invocation appears as two
   consecutive `type: user` records. The first is not a meta message; its
   content is:
@@ -161,7 +165,7 @@ Multi-turn sessions resume with `--resume <id>`.
   differs: an assistant `Skill` tool call
   (`Skill {"args": ..., "skill": ...}`), a tool result
   `Launching skill: <name>`, then the same `isMeta: true` skill body record
-  (measured 2026-12-14).
+  (measured 2026-12-14, skill-up v0.17.0-14-gbe783e8).
 
 ## Windows
 

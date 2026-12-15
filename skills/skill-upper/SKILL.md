@@ -294,7 +294,7 @@ For `opensandbox`, also ensure `OPENSANDBOX_API_KEY` (and related env) as needed
 
 ### Step 6: Run the evaluation
 
-This project's run discipline — three passes, one at a time, and what counts as passing — is in `references/run-discipline.md`. Read it before the first run.
+This project's run discipline — debugging runs for failed or changed cases, and the three full acceptance passes with what counts as passing — is in `references/run-discipline.md`. Read it before the first run.
 
 ```bash
 skill-up run <skill-root>/evals/eval.yaml
@@ -311,6 +311,8 @@ skill-up run <skill-root>/evals/eval.yaml
 | Stability/flakiness sampling     | `--iteration 3`                       |
 | Auto-append after last iteration | `--iteration 0` (default behavior)    |
 | Verbose                          | `-v`, `-vv`                           |
+
+While fixing a failing case or changing the skill under test, run only the failed or changed cases as a debugging run: `--include-case-name <case-id>` (repeatable; matches the case's `id`) with output under a separate `runs/<yyyy-MM-dd-HHmm>-debug/` directory. Debugging runs do not count toward acceptance. Acceptance still runs the full suite (without a case filter) three times, one pass at a time, in a fresh `runs/<yyyy-MM-dd-HHmm>/` directory; after a failed acceptance pass, fix and start a new timestamp directory for three fresh passes. See `references/run-discipline.md` for the commands and rules.
 
 Exit `0` = all passed; `1` = failure or error — suitable for CI. When
 an explicit positive `--iteration N` runs more than one sample, inspect the
