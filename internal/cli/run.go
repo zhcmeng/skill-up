@@ -257,6 +257,9 @@ func maybeRunDryRun(cmd *cobra.Command, cases []*config.CaseConfig, evalCfg *con
 	if err != nil {
 		return true, err
 	}
+	if _, err := formatsFromFlags(cmd); err != nil {
+		return true, err
+	}
 	configurations := runner.PlanConfigurations(evalCfg)
 	// 0 appends one run after the latest existing iteration.
 	iterations := max(iteration, 1)
@@ -284,6 +287,21 @@ func iterationFromFlags(cmd *cobra.Command) (int, error) {
 		return 0, fmt.Errorf("invalid --iteration %d: must be >= 0", iteration)
 	}
 	return iteration, nil
+}
+
+func formatsFromFlags(cmd *cobra.Command) ([]string, error) {
+	formats, err := cmd.Flags().GetStringArray("format")
+	if err != nil {
+		return nil, fmt.Errorf("read --format: %w", err)
+	}
+	for _, f := range formats {
+		switch f {
+		case "json", "junit", "html":
+		default:
+			return nil, fmt.Errorf("unsupported --format %q (supported: json, junit, html)", f)
+		}
+	}
+	return formats, nil
 }
 
 // loadCredentialsAndAgent executes Phase 2: load resolver, derive runner init
@@ -474,16 +492,9 @@ func evaluateOptionsFromFlags(cmd *cobra.Command) (runner.EvaluateOptions, error
 	if err != nil {
 		return runner.EvaluateOptions{}, err
 	}
-	formats, err := cmd.Flags().GetStringArray("format")
+	formats, err := formatsFromFlags(cmd)
 	if err != nil {
-		return runner.EvaluateOptions{}, fmt.Errorf("read --format: %w", err)
-	}
-	for _, f := range formats {
-		switch f {
-		case "json", "junit", "html":
-		default:
-			return runner.EvaluateOptions{}, fmt.Errorf("unsupported --format %q (supported: json, junit, html)", f)
-		}
+		return runner.EvaluateOptions{}, err
 	}
 
 	return runner.EvaluateOptions{
@@ -671,6 +682,9 @@ func applyRuntimeTypeOverride(evalCfg *config.EvalConfig, cmd *cobra.Command) er
 	value := strings.TrimSpace(flag.Value.String())
 	if !slices.Contains(validRuntimeTypes, value) {
 		return fmt.Errorf("invalid --runtime %q (supported: %s)", value, strings.Join(validRuntimeTypes, ", "))
+	}
+	if value != runtimeTypeNone && strings.TrimSpace(evalCfg.Environment.AgentHome) == "temporary" {
+		return fmt.Errorf("--runtime %s is incompatible with environment.agent_home: temporary (requires runtime none)", value)
 	}
 	if value == runtimeTypeNone && evalCfg.Environment.NetworkPolicy != "" {
 		return fmt.Errorf("--runtime none is incompatible with network_policy %q (none cannot enforce network isolation)", evalCfg.Environment.NetworkPolicy)

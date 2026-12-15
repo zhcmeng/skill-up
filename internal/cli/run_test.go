@@ -226,6 +226,7 @@ cases:
 		{name: "baseline and iterations", flags: map[string]string{"baseline": testFlagBoolTrue, "iteration": "5"}, want: "Planned case executions: 30 (3 case(s) x 2 configuration(s) [with_skill, without_skill] x 5 iteration(s))"},
 		{name: "filtered cases", flags: map[string]string{"include-case-name": "t*", "iteration": "2"}, want: "Planned case executions: 4 (2 case(s) x 1 configuration(s) [with_skill] x 2 iteration(s))"},
 		{name: "negative iteration", flags: map[string]string{"iteration": "-1"}, wantErr: "invalid --iteration -1: must be >= 0"},
+		{name: "unsupported format", flags: map[string]string{"format": "typo"}, wantErr: `unsupported --format "typo"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := newRunPhaseTestCommand(t)
@@ -2085,6 +2086,32 @@ func TestApplyRunConfigOverrides_RuntimeTypeRejectsInvalid(t *testing.T) {
 	cfg := config.DefaultEvalConfig()
 	if err := applyRunConfigOverrides(cfg, cmd); err == nil {
 		t.Fatal("applyRunConfigOverrides: want error for invalid --runtime, got nil")
+	}
+}
+
+func TestApplyRunConfigOverrides_RuntimeTypeRejectsTemporaryAgentHome(t *testing.T) {
+	t.Parallel()
+
+	for _, runtimeType := range []string{"docker", testRuntimeOpenSandbox, runtimeTypeNone} {
+		cmd := &cobra.Command{}
+		cmd.Flags().String(runtimeFlagName, "", "")
+		if err := cmd.Flags().Set(runtimeFlagName, runtimeType); err != nil {
+			t.Fatalf("set runtime: %v", err)
+		}
+		cfg := config.DefaultEvalConfig()
+		cfg.Environment.Type = runtimeTypeNone
+		cfg.Environment.AgentHome = "temporary"
+		cfg.Environment.Image = "alpine:latest"
+		err := applyRunConfigOverrides(cfg, cmd)
+		if runtimeType == runtimeTypeNone {
+			if err != nil {
+				t.Errorf("--runtime none with agent_home temporary: %v", err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), "agent_home: temporary") {
+			t.Errorf("--runtime %s with agent_home temporary: error = %v, want agent_home rejection", runtimeType, err)
+		}
 	}
 }
 

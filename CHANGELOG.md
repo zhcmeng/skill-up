@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `references/run-discipline.md` (three passes, `pass_threshold: 1.0`, and how to
   handle a failed run). `SKILL.md` points at all three.
 
+### Changed
+
+- `skill-up run --dry-run` now rejects an unsupported `--format`, as a real
+  run already did. It used to print the plan and exit 0.
+
 ### Fixed
 
 - Look up a Claude Code session transcript by the session id the run was
@@ -23,8 +28,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runs in the same workspace and home as the agent under test, so "newest"
   could be the other side's transcript; the judge then failed to parse its own
   result and reported `invalid JSON response`.
+
+- Use the sole unnamed regex group for a multi-turn capture when another named
+  group precedes it and no group is named `value`.
+
 - Show input and output token statistics in the HTML benchmark table, including
   the delta when a baseline is present.
+
+- The Codex plugin now appends a case on its own line when `eval.yaml`
+  ends with a case path and has no final newline.
+
+- Reject empty Anthropic imports before creating output directories or replacing `eval.yaml`.
+
+- The HTML report no longer says feedback was saved when the server rejects
+  it. Opened from a plain static file server, both the autosave and the
+  final submit got an HTTP error, yet the page showed "Saved" and downloaded
+  no copy. Any non-2xx response now takes the existing download fallback, and
+  the closing dialog says the server couldn't save the feedback and that a
+  download of `feedback.json` was requested. The comparison view, which only
+  downloads feedback, names its download instead of saying it was saved.
+
+- Show the recorded reason for a skipped case in the HTML report's grading details.
+
+- `skill-up compare` no longer reports identical start and end times as
+  changed. Timestamps whose UTC offset is not a whole number of hours, such
+  as `+05:30` or `+05:45`, could be marked `"changed": true` even when a
+  result file was compared with itself. Timestamps are now compared as
+  instants in every output format.
+
+- MCP endpoints can now start with a braced environment variable followed
+  by a path, such as `${MCP_BASE}/tools`.
+
+- `skill-up compare --max-token-increase-percent` no longer fails a token
+  increase that equals the limit. Going from 100 to 107 tokens with a limit
+  of 7 was reported as "7.00% exceeds limit 7.00%" because of floating-point
+  rounding.
+
+- Keep multiline evidence and literal pipes inside their cells in the
+  `benchmark.md` expectations table. Regex assertions keep a visible `\|`,
+  inline code such as `` `make 2>&1` `` shows its characters as written, and
+  existing Markdown escapes such as `\*` keep working.
+
+- Show `prompt changed` in text comparisons when a shared case's recorded
+  prompts differ, even if its pass/fail status stayed the same.
+
+- `skill-up run --runtime docker` or `--runtime opensandbox` now rejects
+  `environment.agent_home: temporary`, as the same setting in `eval.yaml`
+  already did. A dry run with the override used to accept it, and the real
+  run failed later in the runtime.
+
+- `skill-up init` now rejects positional arguments. `skill-up init team.yaml`
+  used to ignore the file name and write the default template; the source
+  file is selected with `--config`.
+
+- A truncated judge context excerpt no longer ends in the middle of a UTF-8
+  character. With a byte limit that fell inside a multibyte character, the
+  judge prompt carried an invalid byte sequence that showed up as `�`.
+
+- `skill-up debug judge` now applies a script judge's `timeout_seconds`. The
+  debug command dropped it, so a script that ran past its deadline still
+  passed.
+
+- Keep previously collected artifacts and download readable matches when the
+  workspace file listing is incomplete.
 
 ## [0.17.0] - 2026-12-08
 
@@ -158,6 +224,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--dangerously-bypass-approvals-and-sandbox`, on the host. Resumed turns now
   use the first turn's choice, including `bypass_sandbox`, and keep the
   approvals for the MCP servers skill-up installed.
+- Preserve text and tool event order within a Qwen session message. Judges see
+  the last visible assistant text fragment rather than concatenated fragments.
+  If the transcript ends with a tool event, the final message is the last
+  visible text before it. Splitting text around a tool call still counts as
+  one turn.
 - Use prompt-file delivery for resumed Claude Code and Qoder turns when the
   prompt exceeds the inline limit or the target is Windows, preserving prompt
   delivery metadata and failing before execution if the file cannot be uploaded.
