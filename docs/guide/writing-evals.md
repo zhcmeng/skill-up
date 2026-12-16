@@ -150,6 +150,8 @@ source folder's name is used. Two entries without a `target` that would be
 installed into the same directory are rejected: rename one Skill or give it an
 explicit `target`. `judge.skills` follows the same rules.
 
+`cases.defaults.timeout_seconds` is the default wall-clock deadline for each case, in seconds. When omitted, it is set to **300** at load time. A case's own `constraints.timeout_seconds` overrides it for that case only; `0` or an omitted case value falls back to this default. Set `cases.defaults.timeout_seconds: -1` to disable the deadline for cases that do not set their own positive value. The deadline restarts on every retry attempt. `skill-up run` has no command-line flag for this value; change the YAML instead.
+
 `cases.parallelism` is the file-level default. To override it for a single run, use `skill-up run --parallelism N` without modifying `eval.yaml`. Allowed range: **1 to 256**.
 
 ### Engine version lifecycle
@@ -725,6 +727,26 @@ judge:                            # Quality grading
         all: ["null", "bug"]
     - exit_code: 0
 ```
+
+The optional `constraints` block limits this case only:
+
+- `timeout_seconds` — deadline for the whole case, in seconds. A positive value overrides `cases.defaults.timeout_seconds`. `0` or omitting the field uses `cases.defaults.timeout_seconds`, which defaults to **300**. Negative values are rejected. The deadline restarts on every retry attempt.
+- `max_turns` — maximum number of conversation turns. A positive value overrides `cases.defaults.max_turns`; `0` or omitting the field uses the default; negative values are rejected. Exceeding the limit is an execution error.
+
+For example, keep the 300-second default for the suite and give one slow case more room:
+
+```yaml
+# eval.yaml
+cases:
+  defaults:
+    timeout_seconds: 300
+
+# evals/cases/slow-case.yaml
+constraints:
+  timeout_seconds: 900
+```
+
+Only `slow-case` runs with 900 seconds; every other case keeps the default. When a case times out, the error names the value and its source field, for example `(case timeout 900s via case.constraints.timeout_seconds)`.
 
 ---
 

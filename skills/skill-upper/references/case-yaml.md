@@ -37,6 +37,15 @@ judge:
     - exit_code: 0
 ```
 
+### constraints: per-case limits
+
+`constraints` limits how this one case runs; it does not affect other cases.
+
+- `timeout_seconds` — wall-clock deadline for the whole case, in seconds. A positive value overrides `cases.defaults.timeout_seconds` for this case. `0` or an omitted field uses `cases.defaults.timeout_seconds`. Negative values are rejected. The deadline restarts on every retry attempt.
+- `max_turns` — maximum number of conversation turns. A positive value overrides `cases.defaults.max_turns`; `0` or an omitted field uses that default; negative values are rejected. Exceeding the limit is an execution error.
+
+When the case deadline fires, the error names the value and the field that supplied it, for example `(case timeout 180s via case.constraints.timeout_seconds)` or `(case timeout 300s via cases.defaults.timeout_seconds)`. `cases.defaults.timeout_seconds` is set in `eval.yaml`; it defaults to 300, and `cases.defaults.timeout_seconds: -1` disables the deadline for cases without their own positive value.
+
 ## Multi-turn conversation
 
 ```yaml

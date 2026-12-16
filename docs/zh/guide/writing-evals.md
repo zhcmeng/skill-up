@@ -145,6 +145,8 @@ Skill 自身文本使用的名称。声明的名称只包含 ASCII 字母、数�
 源目录名。如果两个未设置 `target` 的条目会被安装到同一个目录，运行会报错：请重命名
 其中一个 Skill，或为它显式设置 `target`。`judge.skills` 遵循同样的规则。
 
+`cases.defaults.timeout_seconds` 是每条用例默认的实际耗时上限，单位为秒。不写这个字段时，加载阶段会填入 **300**。用例自己的 `constraints.timeout_seconds` 只覆盖这一条用例；用例里写 `0` 或不写该字段时，回落到这里的默认值。把 `cases.defaults.timeout_seconds` 设为 `-1`，可以让没有单独设置正数超时的用例不设超时限制。每次重试都会重新计算超时。`skill-up run` 没有对应的命令行参数，要改只能改 YAML。
+
 `cases.parallelism` 是配置文件中的默认用例并行数；临时运行时可以用 `skill-up run --parallelism N` 覆盖它，不需要修改 `eval.yaml`。命令行覆盖值必须在 1 到 256 之间。
 
 ### Engine 版本生命周期
@@ -661,6 +663,26 @@ judge:                            # 质量评估
         all: ["null", "bug"]
     - exit_code: 0
 ```
+
+可选的 `constraints` 块只限制这一条用例：
+
+- `timeout_seconds` —— 整条用例的超时时间，单位为秒。写正数时覆盖 `cases.defaults.timeout_seconds`。写 `0` 或不写该字段时，使用 `cases.defaults.timeout_seconds`，它的默认值是 **300**。负数会被拒绝。每次重试都会重新计算超时。
+- `max_turns` —— 对话的最大轮数。写正数时覆盖 `cases.defaults.max_turns`；写 `0` 或不写该字段时使用该默认值；负数会被拒绝。超过这个轮数会报执行错误。
+
+例如，整批沿用 300 秒默认值，只给一条比较慢的用例放宽：
+
+```yaml
+# eval.yaml
+cases:
+  defaults:
+    timeout_seconds: 300
+
+# evals/cases/slow-case.yaml
+constraints:
+  timeout_seconds: 900
+```
+
+只有 `slow-case` 按 900 秒运行，其余用例仍用默认值。用例超时时，报错会写明超时值和来源字段，例如 `(case timeout 900s via case.constraints.timeout_seconds)`。
 
 ---
 
